@@ -227,6 +227,9 @@ def test_aia_ca_issuers(setup):
 @pytest.mark.asyncio
 async def test_validate(requests_mock, setup):
     from pyhanko_certvalidator import CertificateValidator, ValidationContext
+    from pyhanko_certvalidator.fetchers.requests_fetchers import (
+        RequestsFetcherBackend,
+    )
     from pyhanko_certvalidator.policy_decl import DisallowWeakAlgorithmsPolicy
 
     setup.illusionist.register(requests_mock)
@@ -236,6 +239,7 @@ async def test_validate(requests_mock, setup):
     vc = ValidationContext(
         trust_roots=[root],
         allow_fetching=True,
+        fetcher_backend=RequestsFetcherBackend(),
         revocation_mode='hard-fail',
         other_certs=[interm],
         algorithm_usage_policy=DisallowWeakAlgorithmsPolicy(
