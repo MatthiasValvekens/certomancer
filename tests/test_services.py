@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 import requests
+import yaml
 from asn1crypto import algos, cms, core, crl, ocsp, tsp, x509
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -178,6 +179,47 @@ def test_aa_crl_relative_name():
         if ext['extn_id'].native == 'crl_distribution_points'
     )
     assert dps[1]['distribution_point'].chosen == expected_relative_name
+
+
+@pytest.mark.parametrize(
+    'extra_params, expected_idp',
+    [
+        # an empty IDP is not allowed by RFC 5280, so expect no extension at all
+        ({}, None),
+        ({'crl-issuer': 'root'}, None),
+        ({'crl-type': 'ca-only'}, {'only_contains_ca_certs': True}),
+    ],
+)
+def test_crl_omit_distribution_point_name(extra_params, expected_idp):
+    with open('tests/data/with-services.yml') as inf:
+        cfg_dict = yaml.safe_load(inf)
+    crl_repo_cfg = {
+        'for-issuer': 'root',
+        'simulated-update-schedule': 'P90D',
+        'distribution-point-name': {
+            'include-distribution-point-name-in-crl': False
+        },
+        **extra_params,
+    }
+    cfg_dict['pki-architectures']['no-dp-name'] = {
+        'template': 'testing-ca',
+        'services': {'crl-repo': {'no-dp-name': crl_repo_cfg}},
+    }
+    cfg = CertomancerConfig(
+        cfg_dict, key_search_dir='tests/data', config_search_dir='tests/data'
+    )
+    arch = cfg.get_pki_arch(ArchLabel('no-dp-name'))
+    some_crl = arch.service_registry.get_crl(
+        ServiceLabel('no-dp-name'),
+        at_time=datetime.fromisoformat('2020-11-01 00:00:00+00:00'),
+    )
+    idp = crl.CertificateList.load(
+        some_crl.dump()
+    ).issuing_distribution_point_value
+    if expected_idp is None:
+        assert idp is None
+    else:
+        assert {k: v for k, v in idp.native.items() if v} == expected_idp
 
 
 def test_crl_limit_reasons():

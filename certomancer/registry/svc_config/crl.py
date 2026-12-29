@@ -282,10 +282,12 @@ class CRLRepoServiceInfo(ServiceInfo):
             ]
         return result
 
-    def format_idp(self, entities: EntityRegistry):
-        result: Dict[str, Any] = {
-            'distribution_point': self.format_distribution_point_name(entities),
-        }
+    def format_idp(self, entities: EntityRegistry) -> Optional[Dict[str, Any]]:
+        result: Dict[str, Any] = {}
+        if self.distribution_point_name.include_distribution_point_name_in_crl:
+            result['distribution_point'] = self.format_distribution_point_name(
+                entities
+            )
         if self.crl_type == CRLType.AC_ONLY:
             result['only_contains_attribute_certs'] = True
         elif self.crl_type == CRLType.CA_ONLY:
@@ -293,11 +295,12 @@ class CRLRepoServiceInfo(ServiceInfo):
         elif self.crl_type == CRLType.USER_ONLY:
             result['only_contains_user_certs'] = True
 
-        if self.crl_issuer is not None:
-            result['indirect_crl'] = self.indirect
+        if self.indirect:
+            result['indirect_crl'] = True
         if self.covered_reasons is not None:
             result['only_some_reasons'] = self.covered_reasons
-        return result
+        # RFC 5280 does not allow the IDP extension to be an empty sequence
+        return result or None
 
     @property
     def indirect(self) -> bool:
